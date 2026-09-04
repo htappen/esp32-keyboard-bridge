@@ -30,9 +30,24 @@ The configuration panel saves station credentials and can forget the bonded
 Android host. Wi-Fi changes take effect after reboot. The first version has no
 web authentication: any client able to reach the page can send keys.
 
+## Serial CLI
+
+The same keyboard output can be driven from the USB serial port:
+
+```sh
+python3 scripts/keyboard-serial.py --port /dev/ttyACM0 type 'hello world'
+python3 scripts/keyboard-serial.py --port /dev/ttyACM0 tap ENTER
+python3 scripts/keyboard-serial.py --port /dev/ttyACM0
+```
+
+Interactive commands are `type TEXT`, `tap KEY`, `press KEY`, `release KEY`,
+and `release-all`. Supported names include `CTRL`, `ALT`, `SHIFT`, `ENTER`,
+`TAB`, arrows, navigation keys, and function keys. The script requires
+`pyserial`; the ESP-IDF Python environment already used for flashing normally
+provides it.
+
 ## Current validation status
 
 The portable keyboard core tests pass and the ESP-IDF image builds for ESP32.
 BLE pairing/reconnect and end-to-end Android behavior require a physical board
 and remain hardware validation items.
-
