@@ -1,0 +1,4 @@
+firmware/build/
+firmware/sdkconfig
+firmware/managed_components/
+firmware/test/test_keyboard
