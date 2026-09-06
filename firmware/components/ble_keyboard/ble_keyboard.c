@@ -19,7 +19,13 @@ static const uint8_t report_map[] = {
 
 static struct { ble_keyboard_config_t cfg; hci_con_handle_t handle; bool connected; bool can_send; uint8_t report[REPORT_LEN]; } S = { .handle = HCI_CON_HANDLE_INVALID };
 
-static uint8_t adv[] = { 2, BLUETOOTH_DATA_TYPE_FLAGS, 6, 3, BLUETOOTH_DATA_TYPE_COMPLETE_LIST_OF_16_BIT_SERVICE_CLASS_UUIDS, 0x12, 0x18, 4, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'E','S','P' };
+static uint8_t adv[] = {
+  2, BLUETOOTH_DATA_TYPE_FLAGS, 6,
+  15, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME,
+  'E','S','P','3','2',' ','K','e','y','b','o','a','r','d',
+  3, BLUETOOTH_DATA_TYPE_COMPLETE_LIST_OF_16_BIT_SERVICE_CLASS_UUIDS, 0x12, 0x18,
+  3, BLUETOOTH_DATA_TYPE_APPEARANCE, 0xC1, 0x03
+};
 static void advertise(void) { gap_advertisements_set_params(0x30,0x30,0,0,(bd_addr_t){0},0x07,0); gap_advertisements_set_data(sizeof(adv), adv); gap_advertisements_enable(1); }
 static void packet_handler(uint8_t type, uint16_t channel, uint8_t *packet, uint16_t size)
 {
@@ -44,12 +50,15 @@ esp_err_t ble_keyboard_init(const ble_keyboard_config_t *config)
 {
   if (!config) return ESP_ERR_INVALID_ARG;
   S.cfg = *config;
+  l2cap_init();
+  sm_init();
   att_server_init(keyboard_profile_data, NULL, NULL);
   hids_device_init(0, report_map, sizeof(report_map));
   static btstack_packet_callback_registration_t hci_cb, sm_cb;
   hci_cb.callback = packet_handler; sm_cb.callback = sm_handler; hci_add_event_handler(&hci_cb); sm_add_event_handler(&sm_cb);
   hids_device_register_packet_handler(hids_handler); att_server_register_packet_handler(hids_handler);
-  sm_set_io_capabilities(IO_CAPABILITY_NO_INPUT_NO_OUTPUT); sm_set_authentication_requirements(SM_AUTHREQ_BONDING);
+  sm_set_io_capabilities(IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
+  sm_set_authentication_requirements(SM_AUTHREQ_SECURE_CONNECTION | SM_AUTHREQ_BONDING);
   if (hci_get_state() == HCI_STATE_WORKING) advertise();
   ESP_LOGI(TAG, "BLE HID keyboard ready"); return ESP_OK;
 }
