@@ -1,4 +1,7 @@
-firmware/build/
-firmware/sdkconfig
-firmware/managed_components/
-firmware/test/test_keyboard
+.pio/
+include/web_assets.h
+__pycache__/
+*.pyc
+dist/
+.vscode/
+.DS_Store

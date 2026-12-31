@@ -1,53 +1,142 @@
-# ESP32 Keyboard Bridge
+# esp32-keyboard-bridge
 
-ESP32-WROOM firmware that presents itself to one Android device as a standard
-BLE HID keyboard. A browser connects to the ESP32-hosted page and sends real
-key-down/key-up events over WebSocket. The page includes a text field and a US
-QWERTY virtual keyboard.
+Use any **PC or Mac browser** as a live wireless **keyboard and mouse** for an **Android phone** over **Bluetooth Low Energy (BLE) HID**, powered by a **Waveshare ESP32-S3-Zero**.
 
-## Build and flash
+> **Security Notice:** By design, the web UI and WebSocket endpoints have **no authentication or TLS encryption** for zero-friction local use. Connect this device only to **trusted private networks**.
 
-This follows the toolchain used by `../joycon`: ESP-IDF v5.3.1 and a classic
-ESP32 target.
+---
 
-```sh
-make -C firmware/test test
-. /home/htappen/esp/esp-idf/export.sh
-cd firmware
-idf.py set-target esp32
-idf.py build
-idf.py -p /dev/ttyACM0 flash monitor
+## How It Works
+
+1. Plug the **ESP32-S3-Zero** into any USB-C power source (wall adapter, power bank, or PC USB port).
+2. Connect your PC or Mac to the ESP32's SoftAP Wi-Fi (`ESP32-HID-XXXX`) and open **`http://192.168.4.1`**.
+   - *(Optional)* In `/settings`, save your home Wi-Fi credentials so the device joins your LAN at **`http://esp32-hid.local`** (with automatic 15 s fallback to AP mode if the router is unreachable).
+3. On your Android phone, open Bluetooth settings and pair with **`ESP32-HID`** ("Just Works" pairing — no PIN prompt).
+4. Click the capture surface in your browser and type or move the mouse directly into your phone.
+
+---
+
+## Hardware
+
+| Component | Specification |
+|---|---|
+| Board | **Waveshare ESP32-S3-Zero** (`waveshare_esp32_s3_zero`) |
+| SoC | ESP32-S3FH4R2 (Dual-core Xtensa LX7 @ 240 MHz, 4 MB Flash) |
+| Wireless | 2.4 GHz Wi-Fi (AP/STA) + Bluetooth 5.0 LE HID (Keyboard + Relative Mouse) |
+| USB | Native USB-C Serial/JTAG (power & flashing; no external USB-UART bridge) |
+| Status LED | 1× WS2812 RGB LED on **GPIO21** (Waveshare RGB color order) |
+| Button | **BOOT** button on **GPIO0** (+ **RST** button) |
+
+---
+
+## Flashing & Updating
+
+### 1. Browser Web Flasher (Recommended for First Install)
+
+Flash directly from desktop **Google Chrome** or **Microsoft Edge** over USB-C using ESP Web Tools:
+
+- **Web Flasher:** **https://htappen.github.io/esp32-keyboard-bridge/**
+- If the board is blank or does not appear in the serial port picker, hold **BOOT** (`GPIO0`), plug in **USB-C** (or press **RST** while holding **BOOT**), release **BOOT**, and click **Install**.
+
+### 2. PlatformIO CLI
+
+```bash
+# Build firmware (embeds minified/gzipped web UI automatically)
+pio run -e esp32-s3-zero
+
+# Flash directly over USB-C
+pio run -e esp32-s3-zero -t upload
+
+# Create & validate merged 0x0 factory image (esp32-keyboard-bridge-factory.bin)
+python3 scripts/merge_bin.py --build-dir .pio/build/esp32-s3-zero --output dist/esp32-keyboard-bridge-factory.bin
 ```
 
-Or use `scripts/build-flash-monitor.sh /dev/ttyACM0`.
+### 3. Wireless Web OTA (`/settings`)
 
-On first boot, the firmware tries saved station Wi-Fi credentials. If it
-cannot connect, it creates `ESP32-Keyboard` with password `keyboard`; open
-`http://192.168.4.1/`. On a normal network the page is also available at
-`http://esp32-keyboard.local/` when mDNS is supported.
+1. Download `firmware.bin` from [GitHub Releases](https://github.com/htappen/esp32-keyboard-bridge/releases) (or build it with `pio run -e esp32-s3-zero`).
+2. Open **`/settings`** on the device (`http://192.168.4.1/settings` or `http://esp32-hid.local/settings`) and upload **`firmware.bin`** in the **Firmware Update (OTA)** card.
+3. **Do not** upload `esp32-keyboard-bridge-factory.bin` to Web OTA (the server validates the ESP32-S3 app header and rejects merged factory binaries).
 
-The configuration panel saves station credentials and can forget the bonded
-Android host. Wi-Fi changes take effect after reboot. The first version has no
-web authentication: any client able to reach the page can send keys.
+---
 
-## Serial CLI
+## Capture Modes & Shortcuts
 
-The same keyboard output can be driven from the USB serial port:
+| Feature / Shortcut | Behavior |
+|---|---|
+| **Pointer Lock** (default) | Click the capture surface to lock the cursor for 1:1 relative mouse movement, clicks, drag, and vertical scroll alongside live keyboard input. |
+| **Touchpad** mode | Non-locking fallback (and selectable toggle): drag moves cursor, short tap (`< 4 px`) sends Left click, right-click sends Right click, wheel/two-finger gesture scrolls. |
+| **`Mac Cmd→Ctrl`** toggle | Maps macOS `Cmd` (`Meta`) to Android `Ctrl` (enabled by default on macOS) and releases chorded keys automatically so `Cmd+C`/`Cmd+V` never stick. |
+| **`Ctrl+[`** or **`Alt+Backspace`** | Sends HID **Escape** (Android **Back**) without exiting Pointer Lock (also mapped to Mouse Back button 3). |
+| **Plain `Esc`** | Exits Pointer Lock (or sends HID **Escape** when Pointer Lock is not active). |
+| **Mouse Speed** | Client-side sensitivity slider (`0.2x – 3.0x`), saved in `localStorage`. |
 
-```sh
+---
+
+## USB Serial CLI (`scripts/keyboard-serial.py`)
+
+Control the bridged BLE HID device directly from a host terminal over USB-C Serial (HWCDC, `115200` baud) using `scripts/keyboard-serial.py` (`pyserial` required):
+
+```bash
+# Type a text string
 python3 scripts/keyboard-serial.py --port /dev/ttyACM0 type 'hello world'
+
+# Tap a special key
 python3 scripts/keyboard-serial.py --port /dev/ttyACM0 tap ENTER
+
+# Launch interactive REPL
 python3 scripts/keyboard-serial.py --port /dev/ttyACM0
 ```
 
-Interactive commands are `type TEXT`, `tap KEY`, `press KEY`, `release KEY`,
-and `release-all`. Supported names include `CTRL`, `ALT`, `SHIFT`, `ENTER`,
-`TAB`, arrows, navigation keys, and function keys. The script requires
-`pyserial`; the ESP-IDF Python environment already used for flashing normally
-provides it.
+**Supported commands:** `type TEXT`, `tap KEY`, `press KEY`, `release KEY`, `release-all`, `status`, `mouse`, `forget`, `reset`, `help`.
 
-## Current validation status
+---
 
-The portable keyboard core tests pass and the ESP-IDF image builds for ESP32.
-BLE pairing/reconnect and end-to-end Android behavior require a physical board
-and remain hardware validation items.
+## LED Status Legend (`GPIO21`)
+
+Highest-priority active state wins:
+
+| Priority | State | LED Pattern |
+|---|---|---|
+| 1 | BOOT button factory-reset hold (`2–5 s`) | Fast Blinking Red (100 ms) |
+| 2 | OTA update in progress | Blinking Purple (200 ms) |
+| 3 | Fatal / OTA error (5 s indication) | Fast Blinking Red (250 ms) |
+| 4 | Booting / Connecting / Reconnecting STA Wi-Fi | Blinking Amber (500 ms) |
+| 5 | Wi-Fi ready (AP or STA) + BLE connected | Solid Green |
+| 6 | STA Wi-Fi connected, BLE advertising | Pulsing Cyan |
+| 7 | AP mode active, BLE advertising | Solid Blue |
+
+---
+
+## BOOT Button Controls (`GPIO0`)
+
+Evaluated only after release post-boot so ROM download strapping is unaffected:
+
+- **Short press (`50 ms – 2 s`):** Disconnects active BLE link (if any) and restarts BLE advertising for the paired phone.
+- **Cancelled hold (`2 s – 5 s` release):** Cancels factory reset and restores the normal status LED without erasing anything.
+- **Long hold (`≥ 5 s`):** Releases all held HID keys/buttons, erases Wi-Fi credentials, settings, and BLE bonds, and reboots into first-boot AP mode.
+
+---
+
+## Local Development & Testing
+
+```bash
+# Native C++ core unit tests (protocol parser, 6KRO FSM, button FSM, LED priority, validation)
+pio test -e native -v
+
+# JavaScript frontend protocol & keymap tests
+node --test test/web/hid_protocol.test.mjs
+
+# Python build-script & CI-asset unit tests
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+# Local mock WebSocket/HTTP server for desktop browser UI testing (no ESP32 required)
+node scripts/mock_ws_server.mjs
+```
+
+---
+
+## Documentation
+
+- [Requirements Specification](docs/requirements.md)
+- [Architecture & Design](docs/design.md)
+- [Implementation Plan](docs/implementation-plan.md)
